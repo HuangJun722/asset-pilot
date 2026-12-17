@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#183A32" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="资产驾驶舱" />
+  <title>个人资产驾驶舱</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- First-Launch 30-Second Quick Start Screen (Shown only when local vault is empty) -->
+  <div id="onboardingView" class="onboarding-wrap hidden"></div>
+
+  <!-- Main PWA App Shell -->
+  <div id="appRoot" class="app-shell hidden">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar">
+      <div>
+        <div class="app-logo">
+          <div class="logo-mark">舱</div>
+          <div>
+            <div class="logo-title">资产驾驶舱</div>
+            <div class="logo-sub">少盯盘 · 少踩坑</div>
+          </div>
+        </div>
+        <nav class="nav-list">
+          <button class="nav-item active" data-tab="cockpit">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span>今日概览</span>
+            <span class="nav-badge hidden" id="sideBadge">1</span>
+          </button>
+          <button class="nav-item" data-tab="holdings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg>
+            <span>持仓与对账</span>
+          </button>
+          <button class="nav-item" data-tab="charter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+            <span>规矩与复盘</span>
+            <span class="nav-badge hidden" id="syncWarnBadge">!</span>
+          </button>
+        </nav>
+      </div>
+      <div class="sidebar-footer">
+        <div style="font-weight:600;color:var(--ink);margin-bottom:3px;" id="syncStatusSide">
+          <span class="sync-dot"></span>本机零配置运行中
+        </div>
+        <div style="font-size:11.5px;color:var(--ink-3);line-height:1.45;" id="quoteStatusSide">
+          行情：腾讯国内直连
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-col">
+      <!-- Demo Notice Bar (only when in Demo Sandbox mode) -->
+      <div id="demoBar" class="demo-bar hidden">
+        <span>👀 当前正在浏览<strong>示范账本</strong>（数据为模拟示例，放心随便点）</span>
+        <button class="btn btn-primary btn-sm" id="btnStartRealFromDemo">30 秒建我自己的真账本 →</button>
+      </div>
+
+      <!-- Mobile Top Header -->
+      <header class="mobile-header">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div class="logo-mark" style="width:28px;height:28px;font-size:14px;border-radius:8px;">舱</div>
+          <div>
+            <div style="font-weight:700;font-size:15px;line-height:1.15;" id="mobileTitle">今日概览</div>
+            <div style="font-size:10.5px;color:var(--ink-3);" id="mobileQuoteStamp">腾讯直连 · 离线可用</div>
+          </div>
+        </div>
+        <button class="btn btn-outline btn-sm" id="btnMobileRefresh">↻ 刷新</button>
+      </header>
+
+      <main class="main-area">
+        <!-- TAB 1: 今日概览 -->
+        <section class="tab-panel active" id="panel-cockpit">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">今日概览</h1>
+              <div class="page-meta" id="desktopQuoteStamp">先看今天赚亏，再看用不用动 · 平时安心关掉页面</div>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-outline btn-sm" id="btnDesktopRefresh">↻ 刷新今日实盘</button>
+              <button class="btn btn-primary btn-sm" id="btnDesktopNewMoney">+ 有笔新钱要投</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="col-stack">
+              <div class="wealth-card">
+                <div class="wealth-label">
+                  <span>投资池总资产（不含家庭应急钱）</span>
+                  <span id="transitTagTop" style="font-size:11px;opacity:0.85;"></span>
+                </div>
+                <div class="wealth-total num" id="kpiTotal">--</div>
+                <div class="wealth-split">
+                  <div>
+                    <div class="ws-label">今日估算盈亏</div>
+                    <div class="ws-val num" id="kpiTodayPnl">--</div>
+                    <div class="ws-sub num" id="kpiTodayPct">--</div>
+                  </div>
+                  <div>
+                    <div class="ws-label">累计净赚</div>
+                    <div class="ws-val num" id="kpiProfit">--</div>
+                    <div class="ws-sub" id="kpiBeatPlain">--</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Collapsible Pro Metrics Drawer -->
+              <div class="accordion-card" id="proDrawer">
+                <button class="accordion-head" id="btnTogglePro">
+                  <div>
+                    <div style="font-size:13.5px;font-weight:700;">📊 查看专业收益口径与走势图</div>
+                    <div style="font-size:11.5px;color:var(--ink-3);margin-top:2px;">想复盘时再展开 · 含真实年化、净值对比与时机影响</div>
+                  </div>
+                  <span style="font-size:12px;color:var(--ink-3);white-space:nowrap;">展开 ▾</span>
+                </button>
+                <div class="accordion-body" id="proDrawerBody"></div>
+              </div>
+
+              <!-- Collapsible Bucket 0 -->
+              <div class="accordion-card tinted" id="bucket0Card">
+                <button class="accordion-head" id="btnToggleBucket0">
+                  <div>
+                    <div style="font-size:13px;font-weight:700;">🛡️ 家里应急备用金（0 号池 · 隔离保护）</div>
+                    <div style="font-size:11.5px;color:var(--ink-3);margin-top:2px;">应急钱与 3 年内刚需 · 绝不拿去补仓、不算进投资收益</div>
+                  </div>
+                  <div style="text-align:right;">
+                    <div class="num" style="font-weight:700;font-size:15px;" id="bucket0Total">¥0</div>
+                    <div style="font-size:11px;color:var(--ink-3);">展开/编辑 ▾</div>
+                  </div>
+                </button>
+                <div class="accordion-body" id="bucket0Body"></div>
+              </div>
+            </div>
+
+            <div class="col-stack">
+              <div id="heroContainer"></div>
+              <div id="pendingContainer"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: 持仓与对账 -->
+        <section class="tab-panel" id="panel-holdings">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">持仓与对账</h1>
+              <div class="page-meta">新增标的填当前金额自动反推份额 · 实时由事件流推导不打架</div>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-primary btn-sm" id="btnAddAssetDesk">+ 记一只新标的</button>
+              <button class="btn btn-outline btn-sm" id="btnReconcileDesk">⚖️ 一键对账</button>
+              <button class="btn btn-outline btn-sm" id="btnDividendDesk">+ 记现金分红</button>
+            </div>
+          </div>
+
+          <div class="mobile-quick-actions">
+            <button class="btn btn-primary btn-sm" style="flex:1;" id="btnAddAssetMob">+ 记新标的</button>
+            <button class="btn btn-outline btn-sm" style="flex:1;" id="btnReconcileMob">⚖️ 一键对账</button>
+            <button class="btn btn-outline btn-sm" style="flex:1;" id="btnDividendMob">+ 分红</button>
+          </div>
+
+          <div class="grid-2">
+            <div class="col-stack">
+              <div class="card">
+                <div class="card-title-row">
+                  <h2 class="card-title">当前比例 vs 目标比例</h2>
+                  <span class="card-sub">黑线为你的目标位置</span>
+                </div>
+                <div id="basketMeters"></div>
+              </div>
+              <div class="card" id="groupCoreCard"></div>
+            </div>
+            <div class="col-stack">
+              <div class="card" id="groupBallastCard"></div>
+              <div class="card" id="groupSatelliteCard"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: 规矩与复盘 -->
+        <section class="tab-panel" id="panel-charter">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">规矩与复盘</h1>
+              <div class="page-meta">先立规矩再看涨跌 · 云同步完全可选，数据永远掌握在自己手里</div>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-outline btn-sm" id="btnExportJsonDesk">⬇ 导出备份 (.json)</button>
+              <button class="btn btn-outline btn-sm" id="btnExportCsvDesk">⬇ 导出流水 (.csv)</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="col-stack">
+              <div class="card">
+                <div class="card-title-row">
+                  <h2 class="card-title">我的配置规矩 <span class="chip chip-soft" id="charterVerTag">v1.0</span></h2>
+                  <button class="btn btn-outline btn-sm" id="btnEditCharter">调整比例</button>
+                </div>
+                <div class="preset-grid" id="presetGrid"></div>
+                <div style="background:var(--surface-tint);border:1px solid var(--border);border-radius:12px;padding:11px 13px;font-size:12.5px;color:var(--ink-2);line-height:1.7;">
+                  <div>• <strong>什么时候提醒调仓</strong>：大类偏离触发红线且调整额 ≥ ¥2,000（够一手）才提醒，平时不打扰</div>
+                  <div>• <strong>防接飞刀</strong>：宽基大跌分批补仓（30 天冷却防打光子弹）；<strong>个股大跌绝不自动建议补仓</strong></div>
+                  <div>• <strong>防涨太野</strong>：单股超 8% 或个股总超 20% 随时提醒落袋，不受冷却期限制</div>
+                </div>
+                <div style="margin-top:11px;">
+                  <div style="font-size:12px;font-weight:700;color:var(--ink-3);margin-bottom:5px;">规矩修改记录</div>
+                  <div id="charterHistory" style="font-size:12px;color:var(--ink-2);"></div>
+                </div>
+              </div>
+
+              <!-- Optional Cloud Sync & Backup -->
+              <div class="card" id="cloudSyncCard"></div>
+            </div>
+
+            <div class="col-stack">
+              <div class="card">
+                <div class="card-title-row">
+                  <h2 class="card-title">操作日记与流水</h2>
+                  <span class="card-sub" id="eventCountTag">共 0 条记录</span>
+                </div>
+                <div id="timelineList"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Mobile Bottom Tabs -->
+      <nav class="bottom-tabs">
+        <button class="tab-btn active" data-tab="cockpit">
+          <span class="tab-dot hidden" id="mobBadge"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>今日概览</span>
+        </button>
+        <button class="tab-btn" data-tab="holdings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg>
+          <span>持仓对账</span>
+        </button>
+        <button class="tab-btn" data-tab="charter">
+          <span class="tab-dot hidden" id="mobSyncDot"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span>规矩复盘</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Hidden File Input for JSON Restore -->
+  <input type="file" id="importJsonInput" accept="application/json,.json" class="hidden" />
+
+  <!-- Modal & Toast -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal-box" id="modalContent"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

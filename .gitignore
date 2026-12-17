@@ -1,0 +1,14 @@
+# Strictly block any personal portfolio data, backups, or secrets from ever entering Git
+.env
+.env.*
+*.env
+*vault*.json
+*备份*.json
+*流水*.csv
+*portfolio*.json
+token*.txt
+github.txt
+.DS_Store
+Thumbs.db
+*.log
+node_modules/

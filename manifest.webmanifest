@@ -1,0 +1,18 @@
+{
+  "name": "个人资产驾驶舱",
+  "short_name": "资产驾驶舱",
+  "description": "面向长期低频投资者的极简资产配置与再平衡驾驶舱",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F5F2EB",
+  "theme_color": "#183A32",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
