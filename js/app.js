@@ -299,14 +299,14 @@ function renderCockpit(st) {
   });
 
   // 4. Plain-Chinese Action Verdict Card
-  let pillText = '🟢 状态安心 · 今天不用动';
+  let pillText = '状态安心 · 今天不用动';
   let verdict = '比例很健康，今天不用操作，安心关掉页面。';
   let desc = '你的稳健钱、宽基基金和个股都在安全范围内，没必要折腾。等下次发薪再用新钱自然微调就行。';
   let extraHtml = '';
   let primaryActionHtml = '';
 
   if (st.health === 'warn') {
-    pillText = '🟡 有一件事要留意 · 先别急着交易';
+    pillText = '有一件事要留意 · 先别急着交易';
     const rev = st.alerts.find((a) => a.kind === 'stock_review');
     verdict = rev ? `${vault.assets[rev.code]?.name || '卫星个股'}跌了不少，先别急着补仓。` : '比例稍微偏了一点，先不用卖，等下次发薪用新钱拉平。';
     desc = st.alerts.map((a) => a.title).join('；') + '。';
@@ -326,7 +326,7 @@ function renderCockpit(st) {
   } else if (st.health === 'danger') {
     const isDipBuy = st.actions.some((a) => a.direction === 'buy_core_dip');
     const totalMove = st.actions.filter((a) => a.type === 'sell').reduce((s, a) => s + a.amount, 0);
-    pillText = isDipBuy ? '🔴 宽基跌入低配区 · 建议分批补仓' : '🔴 涨超安全线 · 建议落袋减仓';
+    pillText = isDipBuy ? '宽基跌入低配区 · 建议分批补仓' : '涨超安全线 · 建议落袋减仓';
     verdict = isDipBuy
       ? `宽基占比跌得太低，建议从稳健池转 ${fmtMoney(totalMove)} 补进宽基。`
       : `建议落袋卖出 ${fmtMoney(totalMove)}，把多出来的利润转进稳健压舱石。`;
@@ -457,9 +457,10 @@ function renderHoldings(st) {
       const dPct = Number(it.dayPct) || 0;
 
       let chipHtml = '';
-      if (isStockBreach) chipHtml = `<span class="chip chip-danger">超单股 ${rules.singleStockCap}% 上限</span>`;
-      else if (isStockReview) chipHtml = `<span class="chip chip-warn" data-review-stock="${esc(it.code)}">⚠️ 跌 ${Math.abs(it.pnlFromRef).toFixed(0)}% · 看底线</span>`;
-      else if (it.bucket === 'satellite' && it.kind === 'stock') chipHtml = `<span class="chip chip-soft" style="cursor:pointer;" data-review-stock="${esc(it.code)}">看底线</span>`;
+      if (it.locked) chipHtml += `<span class="chip chip-soft">🔒 养老金锁仓</span> `;
+      if (isStockBreach) chipHtml += `<span class="chip chip-danger">超单股 ${rules.singleStockCap}% 上限</span>`;
+      else if (isStockReview) chipHtml += `<span class="chip chip-warn" data-review-stock="${esc(it.code)}">⚠️ 跌 ${Math.abs(it.pnlFromRef).toFixed(0)}% · 看底线</span>`;
+      else if (it.bucket === 'satellite' && it.kind === 'stock') chipHtml += `<span class="chip chip-soft" style="cursor:pointer;" data-review-stock="${esc(it.code)}">看底线</span>`;
 
       const editAction = `<button class="btn-link" style="padding:0 4px;font-size:11px;" data-edit-asset="${esc(it.code)}">改金额</button>`;
 
@@ -1186,16 +1187,23 @@ async function refreshLiveQuotes(silent = false) {
 // OPTIONAL GITHUB PRIVATE REPO ENCRYPTED SYNC + CONFLICT RESOLUTION
 // =========================================================================
 function openCloudSyncModal() {
+  const defaultRepo = syncCfg.repo || 'HuangJun722/asset-pilot-vault';
   openModal(`
-    <div class="modal-head"><h3 class="modal-title">GitHub 私有库加密同步（可选）</h3><button class="close-btn" id="mClose">×</button></div>
-    <p style="font-size:12.5px;color:var(--ink-2);margin:0 0 11px;line-height:1.6;">
-      数据先在你手机/电脑本地 <strong>AES-256-GCM 加密</strong>，再存进你自己的 GitHub 私有仓库（别人完全看不懂）。<br/>
+    <div class="modal-head"><h3 class="modal-title">GitHub 私有库加密同步</h3><button class="close-btn" id="mClose">×</button></div>
+    <p style="font-size:12.5px;color:var(--ink-2);margin:0 0 10px;line-height:1.6;">
+      数据先在你手机/电脑本地 <strong>AES-256-GCM 加密</strong>，再存进你的私有仓库 <code>${esc(defaultRepo)}</code>（别人完全看不懂）。<br/>
       <strong>安全提示</strong>：主密码请存进手机 <strong>iCloud 钥匙串 / 系统密码本</strong> 并留线下纸质备份，<strong>切勿明文存网盘</strong>。
     </p>
-    <div class="field"><label>你的 GitHub 私有仓库（格式：用户名/仓库名）</label><input class="input" id="csRepo" value="${esc(syncCfg.repo)}" placeholder="例如 HuangJun722/asset-pilot-vault"/></div>
+    <div style="background:var(--surface-tint);border:1px solid var(--border);border-radius:11px;padding:9px 11px;font-size:12px;color:var(--ink-2);margin-bottom:11px;line-height:1.65;">
+      <strong>3 步拿到专用令牌（1 分钟，仅授权这 1 个私有库）：</strong><br/>
+      1. 点此直达 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:var(--brand);font-weight:700;">GitHub 生成令牌页 ↗</a>，有效期选 <strong>1 年</strong>；<br/>
+      2. Repository access 选 <strong>Only select repositories → asset-pilot-vault</strong>；<br/>
+      3. Repository permissions 里的 <strong>Contents</strong> 改为 <strong>Read and write</strong>，点 Generate 复制粘贴到下方即可。
+    </div>
+    <div class="field"><label>你的 GitHub 私有仓库</label><input class="input" id="csRepo" value="${esc(defaultRepo)}" placeholder="HuangJun722/asset-pilot-vault"/></div>
     <div class="field"><label>Fine-grained Token（仅授权该私有库 Contents 读写）</label><input class="input" id="csToken" type="password" value="${esc(syncCfg.token)}" placeholder="github_pat_..."/></div>
-    <div class="field"><label>令牌到期日期（提前 14 天温和提醒续期）</label><input class="input" id="csExp" type="date" value="${esc(syncCfg.tokenExpiresAt || '')}"/></div>
-    <div class="field"><label>本地加密主密码（每次会话解锁使用，不存盘）</label><input class="input" id="csPwd" type="password" value="${esc(cachedSessionPassword)}" placeholder="至少 4 位字符"/></div>
+    <div class="field"><label>令牌到期日期（提前 14 天在设置角标温和提醒）</label><input class="input" id="csExp" type="date" value="${esc(syncCfg.tokenExpiresAt || '')}"/></div>
+    <div class="field"><label>本地加密主密码（手机和电脑填同一个，忘掉无法找回）</label><input class="input" id="csPwd" type="password" value="${esc(cachedSessionPassword)}" placeholder="至少 4 位字符"/></div>
     <div class="btn-row">
       <button class="btn btn-primary" style="flex:1;" id="csSaveSync">保存并立即加密同步</button>
       ${syncCfg.enabled ? '<button class="btn btn-outline" id="csDisable">关闭同步</button>' : ''}

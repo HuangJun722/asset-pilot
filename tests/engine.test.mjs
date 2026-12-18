@@ -179,7 +179,18 @@ test('11. Quote parsers handle Tencent & Eastmoney payloads cleanly', () => {
   assert.equal(parsedE['600036'].price, 38.6);
 });
 
+test('13. Locked personal pension Y-class funds are never suggested for cash-out selling', () => {
+  const v = createDemoVault();
+  v.assets['110020'].locked = true;
+  v.assets['510300'].price = 5.42;
+  v.assets['110020'].price = 2.25;
+  const st = computeDerivedState(v, '2026-12-17');
+  assert.ok(!st.actions.some((a) => a.type === 'sell' && a.code === '110020'), 'Locked pension fund must not be sold');
+  assert.ok(st.actions.some((a) => a.type === 'sell' && a.code === '510300'), 'Should sell liquid ETF instead');
+});
+
 test('12. Live zero-proxy Tencent quote fetch smoke test (skipped on CI runners)', { skip: Boolean(process.env.CI) }, async () => {
+
   const { quotes } = await fetchBatchQuotes([{ code: '510300', kind: 'etf' }, { code: '600036', kind: 'stock' }], true);
   assert.ok(quotes['510300']?.price > 0, 'Live 510300 quote should load');
   assert.ok(quotes['110020']?.price > 0, 'Live 110020 zero-dividend benchmark should load');

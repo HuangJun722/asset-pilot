@@ -375,9 +375,9 @@ export function computeDerivedState(vault, asOfDate = todayISO()) {
           title: `宽基比例稍微偏了一点（差额约 ¥${Math.round(coreExcessMoney).toLocaleString()}，低于 ¥${rules.minAmount.toLocaleString()} 门槛），不值得折腾`
         });
       } else if (coreDrift > 0) {
-        // Core overweight -> take profit (NEVER blocked by cooldown!)
+        // Core overweight -> take profit (NEVER blocked by cooldown; NEVER sell locked Y-class pension funds!)
         const sellCandidate = items
-          .filter((x) => x.bucket === 'core' && x.value >= rules.minAmount)
+          .filter((x) => x.bucket === 'core' && !x.locked && x.value >= rules.minAmount)
           .sort((a, b) => (b.kind === 'fund' ? 1 : 0) - (a.kind === 'fund' ? 1 : 0) || b.value - a.value)[0];
         if (sellCandidate) {
           const sellAmt = Math.min(sellCandidate.value, Math.round(coreExcessMoney / 100) * 100);
@@ -400,6 +400,11 @@ export function computeDerivedState(vault, asOfDate = todayISO()) {
               recentDays: recentFundBuys[sellCandidate.code]
             });
           }
+        } else {
+          alerts.push({
+            level: 'warn',
+            title: `核心宽基占比 ${pct.core.toFixed(1)}% 偏高，但可卖仓位多为养老金锁定期份额，建议用后续新钱优先补稳健压舱石自然拉平`
+          });
         }
       } else if (coreDrift < 0) {
         // Core underweight -> buy dip (SUBJECT to 30-day one-way cooldown!)
