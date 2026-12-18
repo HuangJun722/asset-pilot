@@ -189,6 +189,29 @@ test('13. Locked personal pension Y-class funds are never suggested for cash-out
   assert.ok(st.actions.some((a) => a.type === 'sell' && a.code === '510300'), 'Should sell liquid ETF instead');
 });
 
+test('14. Local Demo Sandbox syncing with real remote vault NEVER merges into Frankenstein vault', () => {
+  const demo = createDemoVault();
+  const realRemote = createQuickStartVault({ ballastAmt: 16000, coreAmt: 59000, satelliteAmt: 24000 });
+  delete realRemote.meta.vaultId; // Simulate legacy remote vault before vaultId existed
+
+  const res = mergeVaults(demo, realRemote);
+  assert.equal(res.action, 'replaced_demo_with_remote');
+  assert.equal(res.merged.meta.isDemo, false);
+  assert.equal(res.merged.meta.initialPrincipal, 99000);
+  assert.equal(Object.keys(res.merged.assets).length, Object.keys(realRemote.assets).length);
+});
+
+test('15. Two different real vaults (e.g. phone quick-start vs PC real vault) pause for explicit choice instead of union-merging', () => {
+  const phoneQuick = createQuickStartVault({ ballastAmt: 100000, coreAmt: 120000, satelliteAmt: 40000 });
+  const pcReal = createQuickStartVault({ ballastAmt: 16000, coreAmt: 59000, satelliteAmt: 24000 });
+  delete pcReal.meta.vaultId; // Even without vaultId, fingerprint catches mismatch!
+
+  const res = mergeVaults(phoneQuick, pcReal);
+  assert.equal(res.action, 'different_vault');
+  assert.equal(res.merged, null);
+  assert.ok(res.differentVault?.local && res.differentVault?.remote);
+});
+
 test('12. Live zero-proxy Tencent quote fetch smoke test (skipped on CI runners)', { skip: Boolean(process.env.CI) }, async () => {
 
   const { quotes } = await fetchBatchQuotes([{ code: '510300', kind: 'etf' }, { code: '600036', kind: 'stock' }], true);

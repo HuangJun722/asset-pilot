@@ -1,4 +1,4 @@
-// Local AES-256-GCM Encryption + GitHub Private Repo SHA Optimistic Lock + UUID Event-Level Merge
+// Local AES-256-GCM Encryption + GitHub Private Repo SHA Optimistic Lock + Safe Vault Identity & UUID Merge
 // Pure Web Crypto API — works natively in modern browsers and Node.js 20+.
 
 const ENVELOPE_FORMAT = 'asset-pilot-vault-v1';
@@ -95,22 +95,75 @@ export async function decryptVault(envelope, password) {
 }
 
 // =========================================================================
-// UUID EVENT-LEVEL AUTOMATIC MERGE (Zero silent overwrites!)
+// VAULT IDENTITY & SAFE UUID EVENT-LEVEL MERGE
+// Guards against ever merging a Demo/QuickStart vault with a real cloud vault!
 // =========================================================================
-export function mergeVaults(localVault, remoteVault) {
-  if (!remoteVault) return { merged: structuredClone(localVault), conflicts: [] };
-  if (!localVault) return { merged: structuredClone(remoteVault), conflicts: [] };
+export function getVaultFingerprint(v) {
+  if (!v) return '';
+  if (v.meta?.vaultId) return `id:${v.meta.vaultId}`;
+  const start = v.meta?.startDate || '';
+  const prin = Math.round(Number(v.meta?.initialPrincipal) || 0);
+  const keys = Object.keys(v.initialHoldings || {}).sort().join(',');
+  return `fp:${start}|${prin}|${keys}`;
+}
 
+export function mergeVaults(localVault, remoteVault) {
+  if (!remoteVault) return { merged: structuredClone(localVault), conflicts: [], differentVault: null, action: 'use_local' };
+  if (!localVault) return { merged: structuredClone(remoteVault), conflicts: [], differentVault: null, action: 'use_remote' };
+
+  // Guard 1: NEVER merge a local Demo Sandbox into a real remote vault!
+  if (localVault.meta?.isDemo && !remoteVault.meta?.isDemo) {
+    return {
+      merged: structuredClone(remoteVault),
+      conflicts: [],
+      differentVault: null,
+      action: 'replaced_demo_with_remote'
+    };
+  }
+  // Guard 1b: NEVER let a remote Demo Sandbox overwrite a real local vault!
+  if (!localVault.meta?.isDemo && remoteVault.meta?.isDemo) {
+    return {
+      merged: structuredClone(localVault),
+      conflicts: [],
+      differentVault: null,
+      action: 'replaced_remote_demo_with_local'
+    };
+  }
+
+  // Guard 2: Different vault identities (e.g. new phone did 30s quick-start while PC has real 18-holding vault)
+  // NEVER blindly union initialHoldings/assets into a Frankenstein vault!
+  if (getVaultFingerprint(localVault) !== getVaultFingerprint(remoteVault)) {
+    return {
+      merged: null,
+      conflicts: [],
+      differentVault: {
+        local: structuredClone(localVault),
+        remote: structuredClone(remoteVault)
+      },
+      action: 'different_vault'
+    };
+  }
+
+  // Same vault on two devices -> Safe UUID event-level merge!
   const merged = structuredClone(localVault);
   const conflicts = [];
 
-  // 1. Merge assets catalog (union by code; newer updatedAt wins)
-  merged.assets = { ...(remoteVault.assets || {}), ...(localVault.assets || {}) };
+  // 1. Merge assets catalog (prefer newer updatedAt/price per code)
+  const mergedAssets = { ...(remoteVault.assets || {}) };
+  for (const [code, localAsset] of Object.entries(localVault.assets || {})) {
+    const remoteAsset = mergedAssets[code];
+    if (!remoteAsset) {
+      mergedAssets[code] = structuredClone(localAsset);
+    } else {
+      mergedAssets[code] = { ...remoteAsset, ...localAsset };
+    }
+  }
+  merged.assets = mergedAssets;
 
-  // 2. Merge initialHoldings (union)
-  merged.initialHoldings = { ...(remoteVault.initialHoldings || {}), ...(localVault.initialHoldings || {}) };
+  // 2. Keep exact same initialHoldings (same vault fingerprint guarantees identical baseline)
+  merged.initialHoldings = structuredClone(remoteVault.initialHoldings || localVault.initialHoldings || {});
 
-  // 3. Merge events by unique UUID!
+  // 3. Merge events strictly by unique UUID
   const localMap = new Map((localVault.events || []).map((e) => [e.id, e]));
   const remoteMap = new Map((remoteVault.events || []).map((e) => [e.id, e]));
   const allIds = new Set([...localMap.keys(), ...remoteMap.keys()]);
@@ -124,11 +177,12 @@ export function mergeVaults(localVault, remoteVault) {
     } else if (!l && r) {
       mergedEvents.push(structuredClone(r));
     } else if (l && r) {
-      const sameContent = JSON.stringify({ ...l, updatedAt: undefined }) === JSON.stringify({ ...r, updatedAt: undefined });
+      const sameContent =
+        JSON.stringify({ ...l, updatedAt: undefined }) ===
+        JSON.stringify({ ...r, updatedAt: undefined });
       if (sameContent) {
         mergedEvents.push(structuredClone(l));
       } else {
-        // Real same-record edit conflict -> keep newer by default AND expose to UI for user confirmation!
         const lTime = l.updatedAt || l.date || '';
         const rTime = r.updatedAt || r.date || '';
         mergedEvents.push(structuredClone(lTime >= rTime ? l : r));
@@ -139,14 +193,14 @@ export function mergeVaults(localVault, remoteVault) {
   mergedEvents.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.id || '').localeCompare(b.id || ''));
   merged.events = mergedEvents;
 
-  // 4. Merge snapshots by date (deduplicate)
+  // 4. Merge snapshots by date
   const snapMap = new Map();
   for (const s of [...(remoteVault.snapshots || []), ...(localVault.snapshots || [])]) {
     if (s && s.date) snapMap.set(s.date, s);
   }
   merged.snapshots = [...snapMap.values()].sort((a, b) => a.date.localeCompare(b.date));
 
-  // 5. Merge charter history by ver
+  // 5. Merge charter history by version
   const chHistMap = new Map();
   for (const h of [...(remoteVault.charter?.history || []), ...(localVault.charter?.history || [])]) {
     if (h && h.ver) chHistMap.set(h.ver, h);
@@ -154,7 +208,7 @@ export function mergeVaults(localVault, remoteVault) {
   merged.charter = merged.charter || structuredClone(remoteVault.charter);
   merged.charter.history = [...chHistMap.values()].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
-  return { merged, conflicts };
+  return { merged, conflicts, differentVault: null, action: 'merged' };
 }
 
 // =========================================================================
@@ -163,7 +217,7 @@ export function mergeVaults(localVault, remoteVault) {
 function buildContentsUrl(repo, filePath = 'vault.enc.json') {
   const cleanRepo = String(repo || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
   if (!/^[^/]+\/[^/]+$/.test(cleanRepo)) {
-    throw new Error('仓库格式应为 用户名/私有仓库名（例如 zhangsan/my-asset-vault）');
+    throw new Error('仓库格式应为 用户名/私有仓库名（例如 HuangJun722/asset-pilot-vault）');
   }
   return `https://api.github.com/repos/${cleanRepo}/contents/${filePath}`;
 }
@@ -208,7 +262,6 @@ export async function githubPushVault({ repo, token, password, vault, expectedSh
     body: JSON.stringify(body)
   });
 
-  // 409 Conflict means remote SHA changed since last pull (Optimistic Lock triggered!)
   if (res.status === 409 || res.status === 422) {
     return { ok: false, conflict: true, status: res.status };
   }
@@ -220,18 +273,34 @@ export async function githubPushVault({ repo, token, password, vault, expectedSh
   return { ok: true, conflict: false, sha: data.content?.sha || null };
 }
 
-// High-level Safe Sync: Pull -> Merge by UUID -> Push with SHA Lock (auto-retry once on 409)
-export async function syncWithGitHub({ repo, token, password, localVault, lastKnownSha }) {
+// High-level Safe Sync: Pull -> Identity & Demo Guard -> Merge -> Push with SHA Lock
+export async function syncWithGitHub({ repo, token, password, localVault }) {
   const remote = await githubPullVault({ repo, token, password });
 
   if (!remote.exists) {
+    if (!localVault) {
+      throw new Error('云端仓库里还没有账本文件，请先在已有数据的设备上上传一次');
+    }
     const pushed = await githubPushVault({ repo, token, password, vault: localVault, expectedSha: null });
     return { vault: localVault, sha: pushed.sha, conflicts: [], status: 'created' };
   }
 
-  const { merged, conflicts } = mergeVaults(localVault, remote.vault);
+  // Pull-only when local device has no vault yet (e.g. directly from Onboarding!)
+  if (!localVault) {
+    return { vault: remote.vault, sha: remote.sha, conflicts: [], status: 'pulled' };
+  }
 
-  // If user-level same-event conflicts exist, pause before pushing so UI lets user pick!
+  const { merged, conflicts, differentVault, action } = mergeVaults(localVault, remote.vault);
+
+  if (action === 'different_vault') {
+    return { vault: null, sha: remote.sha, conflicts: [], differentVault, status: 'different_vault' };
+  }
+
+  if (action === 'replaced_demo_with_remote') {
+    // Do NOT push back to cloud when we merely discarded a local Demo Sandbox!
+    return { vault: merged, sha: remote.sha, conflicts: [], status: 'pulled_over_demo' };
+  }
+
   if (conflicts.length > 0) {
     return { vault: merged, sha: remote.sha, conflicts, status: 'needs_resolution' };
   }

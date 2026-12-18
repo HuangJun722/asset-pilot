@@ -8,7 +8,7 @@ import {
   allocateNewMoney
 } from './math.js';
 import { fetchBatchQuotes, lookupSecurityByCode } from './quotes.js';
-import { syncWithGitHub, githubPushVault } from './crypto-sync.js';
+import { syncWithGitHub, githubPullVault, githubPushVault } from './crypto-sync.js';
 import {
   loadVault,
   saveVault,
@@ -103,9 +103,10 @@ function showOnboarding() {
         <input class="input num" id="obB0" type="number" placeholder="例如 100000（可留空）" value="100000" step="10000" />
       </div>
       <button class="btn btn-primary btn-block" id="btnObStart">3 秒出诊断结论，进入首页</button>
+      <button class="btn btn-outline btn-block" style="margin-top:9px;" id="btnObCloudPull">☁️ 已有云端账本？直接从 GitHub 拉取</button>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px;flex-wrap:wrap;">
         <button class="btn-link" id="btnObDemo">先看示范账本逛逛</button>
-        <button class="btn-link" id="btnObImport">从旧备份文件 (.json) 恢复</button>
+        <button class="btn-link" id="btnObImport">从本地备份文件 (.json) 恢复</button>
       </div>
     </div>
   `;
@@ -131,6 +132,10 @@ function showOnboarding() {
     saveVault(vault);
     enterApp();
     showToast('已进入示范账本，数据为模拟示例，放心点击体验');
+  };
+
+  document.getElementById('btnObCloudPull').onclick = () => {
+    openCloudSyncModal(true);
   };
 
   document.getElementById('btnObImport').onclick = () => {
@@ -1186,10 +1191,10 @@ async function refreshLiveQuotes(silent = false) {
 // =========================================================================
 // OPTIONAL GITHUB PRIVATE REPO ENCRYPTED SYNC + CONFLICT RESOLUTION
 // =========================================================================
-function openCloudSyncModal() {
+function openCloudSyncModal(pullOnlyMode = false) {
   const defaultRepo = syncCfg.repo || 'HuangJun722/asset-pilot-vault';
   openModal(`
-    <div class="modal-head"><h3 class="modal-title">GitHub 私有库加密同步</h3><button class="close-btn" id="mClose">×</button></div>
+    <div class="modal-head"><h3 class="modal-title">${pullOnlyMode ? '从 GitHub 云端直接拉取账本' : 'GitHub 私有库加密同步'}</h3><button class="close-btn" id="mClose">×</button></div>
     <p style="font-size:12.5px;color:var(--ink-2);margin:0 0 10px;line-height:1.6;">
       数据先在你手机/电脑本地 <strong>AES-256-GCM 加密</strong>，再存进你的私有仓库 <code>${esc(defaultRepo)}</code>（别人完全看不懂）。<br/>
       <strong>安全提示</strong>：主密码请存进手机 <strong>iCloud 钥匙串 / 系统密码本</strong> 并留线下纸质备份，<strong>切勿明文存网盘</strong>。
@@ -1205,8 +1210,11 @@ function openCloudSyncModal() {
     <div class="field"><label>令牌到期日期（提前 14 天在设置角标温和提醒）</label><input class="input" id="csExp" type="date" value="${esc(syncCfg.tokenExpiresAt || '')}"/></div>
     <div class="field"><label>本地加密主密码（手机和电脑填同一个，忘掉无法找回）</label><input class="input" id="csPwd" type="password" value="${esc(cachedSessionPassword)}" placeholder="至少 4 位字符"/></div>
     <div class="btn-row">
-      <button class="btn btn-primary" style="flex:1;" id="csSaveSync">保存并立即加密同步</button>
-      ${syncCfg.enabled ? '<button class="btn btn-outline" id="csDisable">关闭同步</button>' : ''}
+      <button class="btn btn-primary" style="flex:1;" id="csPullOnly">☁️ 仅从云端拉取覆盖本机（新设备推荐）</button>
+    </div>
+    <div class="btn-row" style="margin-top:8px;">
+      ${pullOnlyMode ? '' : '<button class="btn btn-outline" style="flex:1;" id="csSaveSync">双向合并并推送到云端</button>'}
+      ${syncCfg.enabled && !pullOnlyMode ? '<button class="btn btn-ghost" id="csDisable">关闭同步</button>' : ''}
     </div>
   `);
   document.getElementById('mClose').onclick = closeModal;
@@ -1220,18 +1228,62 @@ function openCloudSyncModal() {
       showToast('已切回纯本机模式，本地数据完整保留');
     };
   }
-  document.getElementById('csSaveSync').onclick = async () => {
+
+  const readFormAndSave = () => {
     const repo = (document.getElementById('csRepo').value || '').trim();
     const token = (document.getElementById('csToken').value || '').trim();
     const exp = document.getElementById('csExp').value || '';
     const pwd = document.getElementById('csPwd').value || '';
-    if (!repo || !token || pwd.length < 4) { showToast('请填全仓库名、Token 和至少 4 位主密码'); return; }
+    if (!repo || !token || pwd.length < 4) {
+      showToast('请填全仓库名、Token 和至少 4 位主密码');
+      return null;
+    }
     syncCfg = { ...syncCfg, enabled: true, repo, token, tokenExpiresAt: exp };
     saveSyncConfig(syncCfg);
     cachedSessionPassword = pwd;
-    closeModal();
-    await runCloudSync();
+    return { repo, token, pwd };
   };
+
+  document.getElementById('csPullOnly').onclick = async () => {
+    const cfg = readFormAndSave();
+    if (!cfg) return;
+    closeModal();
+    await runPullOnlyCloudSync();
+  };
+
+  const saveSyncBtn = document.getElementById('csSaveSync');
+  if (saveSyncBtn) {
+    saveSyncBtn.onclick = async () => {
+      const cfg = readFormAndSave();
+      if (!cfg) return;
+      closeModal();
+      await runCloudSync();
+    };
+  }
+}
+
+async function runPullOnlyCloudSync() {
+  showToast('正在从云端解密拉取账本（覆盖本机，绝不污染云端）...');
+  try {
+    const res = await githubPullVault({
+      repo: syncCfg.repo,
+      token: syncCfg.token,
+      password: cachedSessionPassword
+    });
+    if (!res.exists || !res.vault) {
+      showToast('云端还没有账本文件，请先在电脑端点击「双向合并并推送」上传一次');
+      return;
+    }
+    vault = res.vault;
+    syncCfg.sha = res.sha;
+    saveSyncConfig(syncCfg);
+    saveVault(vault);
+    enterApp();
+    refreshLiveQuotes(true);
+    showToast('拉取成功！已用云端真实账本完整覆盖本机');
+  } catch (err) {
+    showToast(`拉取失败：${err.message}`);
+  }
 }
 
 async function runCloudSync() {
@@ -1257,9 +1309,13 @@ async function runCloudSync() {
       repo: syncCfg.repo,
       token: syncCfg.token,
       password: cachedSessionPassword,
-      localVault: vault,
-      lastKnownSha: syncCfg.sha
+      localVault: vault
     });
+
+    if (res.status === 'different_vault') {
+      openDifferentVaultModal(res.differentVault, res.sha);
+      return;
+    }
 
     if (res.status === 'needs_resolution') {
       openConflictModal(res.vault, res.conflicts, res.sha);
@@ -1269,11 +1325,66 @@ async function runCloudSync() {
     vault = res.vault;
     syncCfg.sha = res.sha;
     saveSyncConfig(syncCfg);
-    persistAndRender();
-    showToast(res.status === 'created' ? '首次加密上传成功！' : '同步成功！多端事件已无损对齐');
+    saveVault(vault);
+    enterApp();
+    if (res.status === 'pulled' || res.status === 'pulled_over_demo') {
+      refreshLiveQuotes(true);
+      showToast('已用云端真实账本替换本机示范数据！');
+    } else {
+      showToast(res.status === 'created' ? '首次加密上传成功！' : '同步成功！多端事件已无损对齐');
+    }
   } catch (err) {
     showToast(`同步失败：${err.message}`);
   }
+}
+
+function openDifferentVaultModal(diff, remoteSha) {
+  const localSt = computeDerivedState(diff.local);
+  const remoteSt = computeDerivedState(diff.remote);
+  openModal(`
+    <div class="modal-head"><h3 class="modal-title">检测到本机与云端是两套不同账本</h3><button class="close-btn" id="mClose">×</button></div>
+    <p style="font-size:12.5px;color:var(--ink-2);margin:0 0 12px;">
+      为防止把两套账本拼成“缝合怪”，系统已暂停自动合并。请选择以哪一份为准：
+    </p>
+    <div class="order-box">
+      <div style="margin-bottom:8px;"><strong>云端账本：</strong>建账 ${esc(diff.remote.meta?.startDate)} · ${Object.keys(diff.remote.assets || {}).length} 只标的 · 约 <strong>${fmtMoney(remoteSt.totalInvest)}</strong></div>
+      <div><strong>本机账本：</strong>建账 ${esc(diff.local.meta?.startDate)} · ${Object.keys(diff.local.assets || {}).length} 只标的 · 约 <strong>${fmtMoney(localSt.totalInvest)}</strong></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-primary" style="flex:1;" id="dvUseRemote">以云端为准（新设备推荐）</button>
+      <button class="btn btn-outline" style="flex:1;" id="dvUseLocal">以本机覆盖云端</button>
+    </div>
+  `);
+  document.getElementById('mClose').onclick = closeModal;
+  document.getElementById('dvUseRemote').onclick = () => {
+    vault = diff.remote;
+    syncCfg.sha = remoteSha;
+    saveSyncConfig(syncCfg);
+    saveVault(vault);
+    closeModal();
+    enterApp();
+    refreshLiveQuotes(true);
+    showToast('已切换到云端账本！');
+  };
+  document.getElementById('dvUseLocal').onclick = async () => {
+    closeModal();
+    showToast('正在用本机账本加密覆盖云端...');
+    try {
+      const pushed = await githubPushVault({
+        repo: syncCfg.repo,
+        token: syncCfg.token,
+        password: cachedSessionPassword,
+        vault: diff.local,
+        expectedSha: remoteSha
+      });
+      if (!pushed.ok) { showToast('云端刚刚变化，请重试'); return; }
+      syncCfg.sha = pushed.sha;
+      saveSyncConfig(syncCfg);
+      showToast('已用本机账本覆盖云端！');
+    } catch (err) {
+      showToast(`覆盖失败：${err.message}`);
+    }
+  };
 }
 
 function openConflictModal(mergedVault, conflicts, remoteSha) {

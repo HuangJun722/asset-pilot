@@ -104,6 +104,7 @@ export function createQuickStartVault({ ballastAmt, coreAmt, satelliteAmt, bucke
 
   return {
     meta: {
+      vaultId: generateUUID('vault'),
       version: '1.2',
       isDemo: false,
       startDate: today,
@@ -144,6 +145,7 @@ export function createQuickStartVault({ ballastAmt, coreAmt, satelliteAmt, bucke
 export function createDemoVault() {
   return {
     meta: {
+      vaultId: 'demo-sandbox-v1',
       version: '1.2',
       isDemo: true,
       startDate: '2026-04-16',
