@@ -1,6 +1,6 @@
 // Offline-First Service Worker (V1.2)
 // Caches the entire app shell so mobile 4G/5G without proxy opens instantly offline.
-const CACHE_NAME = 'asset-pilot-shell-v1.4';
+const CACHE_NAME = 'asset-pilot-shell-v1.5';
 const SHELL_ASSETS = [
   './',
   './index.html',

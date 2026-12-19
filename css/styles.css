@@ -305,7 +305,7 @@ html, body {
 .chip-ok { background: var(--ok-bg); color: var(--ok); }
 
 /* Charter & Timeline */
-.preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.preset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
 .preset-card { border: 1.5px solid var(--border); border-radius: 13px; padding: 10px; background: var(--surface-tint); cursor: pointer; text-align: left; font-family: inherit; }
 .preset-card.active { border-color: var(--brand); background: var(--brand-soft); }
 .preset-name { font-weight: 700; font-size: 13px; color: var(--ink); }

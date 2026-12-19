@@ -11,17 +11,24 @@ export const PRESETS = {
   },
   balanced: {
     id: 'balanced',
-    name: '均衡主力',
+    name: '经典均衡',
     targets: { ballast: 45, core: 40, satellite: 15 },
     dd: '最惨约 -18%',
     desc: '3~5 年以上闲钱，平衡体验与收益'
+  },
+  longterm: {
+    id: 'longterm',
+    name: '长期成长 ★',
+    targets: { ballast: 30, core: 55, satellite: 15 },
+    dd: '最惨约 -20%',
+    desc: '有账外应急垫 + 持续定投，兼顾复利与回撤'
   },
   growth: {
     id: 'growth',
     name: '进取成长',
     targets: { ballast: 25, core: 55, satellite: 20 },
     dd: '最惨约 -26%',
-    desc: '5 年以上长期资金，能扛较大回撤'
+    desc: '5 年以上绝对闲钱，能扛较大回撤'
   }
 };
 

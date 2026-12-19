@@ -1476,6 +1476,7 @@ function bindStaticListeners() {
 
   document.getElementById('btnTogglePro').onclick = () => document.getElementById('proDrawer').classList.toggle('open');
   document.getElementById('btnToggleBucket0').onclick = () => document.getElementById('bucket0Card').classList.toggle('open');
+  document.getElementById('btnToggleValuation').onclick = () => document.getElementById('valuationCard').classList.toggle('open');
 
   document.getElementById('btnDesktopRefresh').onclick = () => refreshLiveQuotes(false);
   document.getElementById('btnMobileRefresh').onclick = () => refreshLiveQuotes(false);
