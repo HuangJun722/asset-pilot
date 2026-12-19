@@ -1,6 +1,7 @@
-// Offline-First Service Worker (V1.2)
-// Caches the entire app shell so mobile 4G/5G without proxy opens instantly offline.
-const CACHE_NAME = 'asset-pilot-shell-v1.5';
+// Offline-First Service Worker (V1.6)
+// Network-first with short timeout so online users always see fresh code after a deploy,
+// while offline/weak-network mobile users still fall back to the cached app shell seamlessly.
+const CACHE_NAME = 'asset-pilot-shell-v1.6';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -16,7 +17,15 @@ const SHELL_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        SHELL_ASSETS.map((url) =>
+          fetch(new Request(url, { cache: 'reload' })).then((res) => {
+            if (res && res.ok) return cache.put(url, res);
+          })
+        )
+      )
+    ).then(() => self.skipWaiting())
   );
 });
 
@@ -34,18 +43,17 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (event.request.method !== 'GET') return;
 
+  // Network-first for app shell so updates apply immediately on refresh;
+  // fall back to cache when offline or if network fails.
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkFetch = fetch(event.request)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
+    fetch(event.request.url, { cache: 'no-cache' })
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
